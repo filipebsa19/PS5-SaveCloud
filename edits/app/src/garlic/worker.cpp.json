@@ -1,0 +1,125 @@
+[
+ [
+  67,
+  68,
+  [
+   "constexpr const char *kPayloadPath = \"/app0/strings/payloads/ps5-savecloud.elf\";\n"
+  ]
+ ],
+ [
+  282,
+  282,
+  [
+   "    case JobType::savecloud_request:\n",
+   "    {\n",
+   "        const int timeout = job.request_path.find(\"/restore/\") != std::string::npos ? 1800 : 120;\n",
+   "        const HttpResponse response = job.request_body.empty()\n",
+   "                                          ? get(job.request_path, timeout)\n",
+   "                                          : post(job.request_path, job.request_body, timeout);\n",
+   "        std::string error;\n",
+   "        if (!successful(response, &error))\n",
+   "            return failure(job.type, error);\n",
+   "        Result result;\n",
+   "        result.type = job.type;\n",
+   "        result.response_body = response.body;\n",
+   "        return result;\n",
+   "    }\n"
+  ]
+ ],
+ [
+  304,
+  316,
+  [
+   "        std::string manager_error;\n"
+  ]
+ ],
+ [
+  317,
+  318,
+  [
+   "        if (hooks_.manager_start)\n",
+   "            started = hooks_.manager_start(&manager_error);\n",
+   "#if !defined(__linux__)\n",
+   "        else\n"
+  ]
+ ],
+ [
+  319,
+  322,
+  [
+   "            const HttpResponse imported =\n",
+   "                post_manager(\"/api/payloads/import-path\", \"{\\\"path\\\":\\\"/data/ps5-savecloud.elf\\\"}\");\n",
+   "            if (successful(imported, &manager_error) &&\n",
+   "                parse_operation(imported.body, &manager_error))\n"
+  ]
+ ],
+ [
+  323,
+  325,
+  [
+   "                const HttpResponse launched =\n",
+   "                    post_manager(\"/api/payloads/launch\", \"{\\\"name\\\":\\\"ps5-savecloud.elf\\\"}\");\n",
+   "                started = successful(launched, &manager_error) &&\n",
+   "                          parse_operation(launched.body, &manager_error);\n"
+  ]
+ ],
+ [
+  326,
+  330,
+  [
+   "        }\n",
+   "#endif\n",
+   "        if (started)\n",
+   "            hui::sys::log(\"[SaveCloud] startup: service launched through Prospero Manager\");\n",
+   "        if (!started)\n",
+   "        {\n",
+   "            hui::sys::log(\"[Garlic] startup: API unavailable; reading bundled ELF\");\n",
+   "            std::string data;\n",
+   "            const bool read = hooks_.read ? hooks_.read(kPayloadPath, &data)\n",
+   "                                          : hui::save::read_file(kPayloadPath, &data, 32u << 20);\n",
+   "            if (!read)\n",
+   "                return failure(JobType::startup, \"Could not read the bundled Garlic payload\");\n",
+   "            std::vector<std::uint8_t> bytes(data.begin(), data.end());\n",
+   "            std::string error;\n",
+   "            if (!valid_elf(bytes, &error))\n",
+   "                return failure(JobType::startup, error);\n",
+   "            hui::sys::log(\"[Garlic] startup: sending %zu bytes to 127.0.0.1:9021\", bytes.size());\n",
+   "            const std::int64_t deadline = now() + 20'000'000;\n",
+   "            while (!started && !healthy(&status) && now() < deadline)\n",
+   "            {\n",
+   "                const bool delivered =\n",
+   "                    hooks_.deliver ? hooks_.deliver(bytes, &error) : send_payload(bytes, &error);\n",
+   "                if (delivered)\n",
+   "                {\n",
+   "                    started = true;\n",
+   "                    break;\n",
+   "                }\n",
+   "                last_error = error;\n",
+   "                hui::sys::log(\"[Garlic] startup: payload send failed: %s; waiting for loader\",\n",
+   "                              error.c_str());\n",
+   "                pause(250'000);\n",
+   "            }\n"
+  ]
+ ],
+ [
+  339,
+  340,
+  [
+   "            hui::sys::log(\"[Garlic] startup: payload sent; waiting for API on 8083\");\n"
+  ]
+ ],
+ [
+  345,
+  346,
+  [
+   "                                   \"Garlic was sent, but its API did not start on port 8083\");\n"
+  ]
+ ],
+ [
+  357,
+  358,
+  [
+   "        hui::sys::log(\"[Garlic] startup: reusing healthy API on 8083; no payload sent\");\n"
+  ]
+ ]
+]

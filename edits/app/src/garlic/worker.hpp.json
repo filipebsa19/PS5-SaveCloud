@@ -1,0 +1,31 @@
+[
+ [
+  33,
+  33,
+  [
+   "    savecloud_request,\n"
+  ]
+ ],
+ [
+  54,
+  54,
+  [
+   "    std::string request_path;\n",
+   "    std::string request_body;\n"
+  ]
+ ],
+ [
+  76,
+  76,
+  [
+   "    std::string response_body;\n"
+  ]
+ ],
+ [
+  88,
+  88,
+  [
+   "        std::function<bool(std::string *)> manager_start;\n"
+  ]
+ ]
+]

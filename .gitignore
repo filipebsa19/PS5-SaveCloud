@@ -1,0 +1,15 @@
+/local/
+/dist/
+/build/
+*.elf
+*.zip
+*.bin
+*.log
+.env*
+**/*private*
+**/google.json
+**/cloud.json
+**/sources.tsv
+**/backups/
+**/saves/
+__pycache__/
