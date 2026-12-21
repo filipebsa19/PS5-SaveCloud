@@ -111,19 +111,38 @@ int main(void) {
     char destination[1600],stage[1600],archive[1600],app[1600];struct stat s;
     snprintf(destination,sizeof destination,"%s/" TITLE,INSTALL_BASE);
     if(!lstat(destination,&s)){report("O aplicativo ja esta instalado. Abra PS5 SaveCloud no menu.");return 1;}
+#ifdef SC_EXTERNAL_PACKAGE
+    snprintf(archive,sizeof archive,"%s/PS5-SaveCloud-App.zip",INSTALL_DATA);
+    if(lstat(archive,&s) || !S_ISREG(s.st_mode) || s.st_size<1 || s.st_size>536870912) {
+        report("Pacote ausente ou invalido. Copie PS5-SaveCloud-App.zip para /data/ antes de instalar.");
+        return 3;
+    }
+#endif
     snprintf(stage,sizeof stage,"%s/.savecloud-install-XXXXXX",INSTALL_BASE);
     if(parents(destination) || directory(INSTALL_BASE) || !mkdtemp(stage)){report("Nao foi possivel preparar a instalacao. Saves preservados.");return 2;}
+#ifdef SC_EXTERNAL_PACKAGE
+    int okay=1;
+#else
     snprintf(archive,sizeof archive,"%s/app.zip",stage);
     FILE *file=fopen(archive,"wb");if(!file){report("Falha ao preparar pacote.");return 3;}
     size_t size=(size_t)(sc_app_archive_end-sc_app_archive_start);
     int okay=fwrite(sc_app_archive_start,1,size,file)==size;
     if(fflush(file) || fsync(fileno(file)))okay=0;
     if(fclose(file))okay=0;
+#endif
     if(!okay || unpack(archive,stage)){report("Falha na verificacao do pacote. Instalacao interrompida; saves preservados.");return 4;}
     snprintf(app,sizeof app,"%s/" TITLE,stage);
-    char required[1800];snprintf(required,sizeof required,"%s/eboot.bin",app);
+    char required[1800];
+    snprintf(required,sizeof required,"%s/strings/payloads/ps5-savecloud.elf",app);
+    if(stat(required,&s) || !S_ISREG(s.st_mode) || s.st_size<4 || s.st_size>33554432) {
+        report("Servico ausente ou invalido no pacote.");return 5;
+    }
+    snprintf(required,sizeof required,"%s/eboot.bin",app);
     if(stat(required,&s) || !S_ISREG(s.st_mode) || !s.st_size || rename(app,destination)) {report("Nao foi possivel concluir a instalacao. Saves preservados.");return 5;}
-    unlink(archive);rmdir(stage);
+#ifndef SC_EXTERNAL_PACKAGE
+    unlink(archive);
+#endif
+    rmdir(stage);
     char error[512]={0};
 #ifndef SC_INSTALL_HOST
     int net=sceNetInit();int pool=net==0 ? sceNetPoolCreate("savecloud_installer",128*1024,0) : -1;

@@ -6,7 +6,9 @@ O PS5 SaveCloud reúne saves nativos de PS5 e PS4, ports e recompilações em um
 
 [Como funciona](#como-funciona) · [Instalação](BUILD.md) · [Google Drive](#google-drive-opcional) · [Restaurar](#como-restaurar) · [Cadastrar um port](#e-se-o-zelda-estiver-em-outra-pasta)
 
-> **0.5.0 · Edição comunitária em código-fonte.** Para PS5 com ambiente homebrew já funcional. Este repositório contém as alterações do SaveCloud e ferramentas de compilação local. Não inclui instalador pré-compilado, dados de jogador, credenciais, jogos ou firmware. Projeto independente, sem vínculo com a Sony ou o Google.
+> **0.5.0 · Edição comunitária em código-fonte.** Para PS5 com ambiente homebrew já funcional. Este repositório contém as alterações do SaveCloud e ferramentas de compilação local. Não inclui o aplicativo completo pré-compilado, dados de jogador, credenciais, jogos ou firmware. Projeto independente, sem vínculo com a Sony ou o Google.
+
+**[Baixar o instalador ELF](https://github.com/filipebsa19/PS5-SaveCloud/releases/download/v0.5.0/PS5-SaveCloud-Installer.elf)** · Requer o pacote local [PS5-SaveCloud-App.zip](BUILD.md#instalador-separado). O ZIP de código-fonte do GitHub não serve para instalação.
 
 ## Como funciona
 

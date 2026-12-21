@@ -46,12 +46,18 @@ O resultado é `local/dist/PS5-SaveCloud-Instalar.elf`. O empacotador usa a past
 
 Feche os jogos antes de executar o instalador. Confira o painel e faça uma cópia manual antes do primeiro teste de restauração. Mantenha uma cópia independente em outro dispositivo.
 
+## Instalador separado
+
+O comando `python3 package.py` gera tanto o instalador completo para uso local quanto `local/dist/PS5-SaveCloud-App.zip`. Você pode executar o ELF completo diretamente ou copiar esse ZIP sem extrair para `/data/PS5-SaveCloud-App.zip` no console e carregar [o instalador separado da release](https://github.com/filipebsa19/PS5-SaveCloud/releases/tag/v0.5.0). Use apenas o pacote que você compilou. O instalador verifica estrutura e integridade do ZIP, mas não autentica o autor. O ZIP de código-fonte do GitHub não contém os binários necessários.
+
+Para reproduzir apenas o instalador público, defina as variáveis do SDK da seção 2 e rode `python3 package.py --installer-only`. Esse alvo usa os fontes do instalador e as bibliotecas do SDK sem incorporar o aplicativo ou o serviço.
+
 ## Estado dos testes
 
 O serviço, a interface e o empacotamento foram compilados em Linux com dependências locais previamente instaladas. Os testes locais cobrem detecção de fontes, fila de fechamento, troca de disco, conflitos de destino, preservação do progresso e reversão de falhas simuladas. A edição pública ainda precisa de validação em um console limpo com novas credenciais. A compilação não certifica a compatibilidade com todos os firmwares, perfis ou edições de jogo.
 
 ## Origens e licenças
 
-- [Garlic SaveMgr, revisão c1b43cb](https://github.com/earthonion/garlic-savemgr/tree/c1b43cbd3ad7b1f89a974e521655ecb22051be91). A revisão não declara uma licença geral de redistribuição. Por isso este projeto fornece as alterações para aplicação local, sem uma cópia completa do serviço nem binários pré-compilados.
+- [Garlic SaveMgr, revisão c1b43cb](https://github.com/earthonion/garlic-savemgr/tree/c1b43cbd3ad7b1f89a974e521655ecb22051be91). A revisão não declara uma licença geral de redistribuição. Por isso este projeto fornece as alterações para aplicação local, sem uma cópia completa do serviço nem binários pré-compilados do Garlic.
 - [Garlic Save Companion, revisão 8eadbe8](https://github.com/earthonion/garlic-save-companion/tree/8eadbe82ff9a1bcb1e0f8efd9e3b327bf543de6a). Veja a [GPL](app/LICENSE) e os [avisos de terceiros](app/THIRD_PARTY_NOTICES.md) da interface. A referência ao ELF Garlic no aviso original descreve o projeto de origem. O preparo do SaveCloud substitui esse arquivo pelo serviço compilado localmente.
 - Respeite os termos dos projetos e bibliotecas de origem. Esta distribuição não concede direitos sobre o código de terceiros.
