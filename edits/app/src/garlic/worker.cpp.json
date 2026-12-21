@@ -3,7 +3,7 @@
   67,
   68,
   [
-   "constexpr const char *kPayloadPath = \"/app0/strings/payloads/ps5-savecloud.elf\";\n"
+   "[[maybe_unused]] constexpr const char *kPayloadPath = \"/app0/strings/payloads/ps5-savecloud.elf\";\n"
   ]
  ],
  [
@@ -27,6 +27,28 @@
   ]
  ],
  [
+  292,
+  292,
+  [
+   "    // On the console, only the autoloader owns the service. A busy API is\n",
+   "    // not evidence that the daemon stopped. Never replace or relaunch it here.\n",
+   "    if (!hooks_.manager_start && !hooks_.read && !hooks_.deliver)\n",
+   "    {\n",
+   "        Status probe;\n",
+   "        if (!healthy(&probe))\n",
+   "            return failure(JobType::startup,\n",
+   "                           \"Serviço ocupado ou indisponível. Aguarde e atualize o catálogo. \"\n",
+   "                           \"Confira o autoloader do Prospero se persistir.\");\n",
+   "        Result result;\n",
+   "        result.type = JobType::startup;\n",
+   "        result.daemon_mounted = probe.mounted;\n",
+   "        result.account_id = probe.uid;\n",
+   "        return result;\n",
+   "    }\n",
+   "#if defined(__linux__)\n"
+  ]
+ ],
+ [
   304,
   316,
   [
@@ -39,40 +61,16 @@
   [
    "        if (hooks_.manager_start)\n",
    "            started = hooks_.manager_start(&manager_error);\n",
-   "#if !defined(__linux__)\n",
-   "        else\n"
+   "\n",
+   "        if (started)\n",
+   "            hui::sys::log(\"[SaveCloud] startup: service launched through Prospero Manager\");\n",
+   "        if (!started)\n"
   ]
  ],
  [
   319,
   322,
   [
-   "            const HttpResponse imported =\n",
-   "                post_manager(\"/api/payloads/import-path\", \"{\\\"path\\\":\\\"/data/ps5-savecloud.elf\\\"}\");\n",
-   "            if (successful(imported, &manager_error) &&\n",
-   "                parse_operation(imported.body, &manager_error))\n"
-  ]
- ],
- [
-  323,
-  325,
-  [
-   "                const HttpResponse launched =\n",
-   "                    post_manager(\"/api/payloads/launch\", \"{\\\"name\\\":\\\"ps5-savecloud.elf\\\"}\");\n",
-   "                started = successful(launched, &manager_error) &&\n",
-   "                          parse_operation(launched.body, &manager_error);\n"
-  ]
- ],
- [
-  326,
-  330,
-  [
-   "        }\n",
-   "#endif\n",
-   "        if (started)\n",
-   "            hui::sys::log(\"[SaveCloud] startup: service launched through Prospero Manager\");\n",
-   "        if (!started)\n",
-   "        {\n",
    "            hui::sys::log(\"[Garlic] startup: API unavailable; reading bundled ELF\");\n",
    "            std::string data;\n",
    "            const bool read = hooks_.read ? hooks_.read(kPayloadPath, &data)\n",
@@ -85,8 +83,13 @@
    "                return failure(JobType::startup, error);\n",
    "            hui::sys::log(\"[Garlic] startup: sending %zu bytes to 127.0.0.1:9021\", bytes.size());\n",
    "            const std::int64_t deadline = now() + 20'000'000;\n",
-   "            while (!started && !healthy(&status) && now() < deadline)\n",
-   "            {\n",
+   "            while (!started && !healthy(&status) && now() < deadline)\n"
+  ]
+ ],
+ [
+  323,
+  325,
+  [
    "                const bool delivered =\n",
    "                    hooks_.deliver ? hooks_.deliver(bytes, &error) : send_payload(bytes, &error);\n",
    "                if (delivered)\n",
@@ -97,9 +100,13 @@
    "                last_error = error;\n",
    "                hui::sys::log(\"[Garlic] startup: payload send failed: %s; waiting for loader\",\n",
    "                              error.c_str());\n",
-   "                pause(250'000);\n",
-   "            }\n"
+   "                pause(250'000);\n"
   ]
+ ],
+ [
+  326,
+  330,
+  []
  ],
  [
   339,
@@ -120,6 +127,15 @@
   358,
   [
    "        hui::sys::log(\"[Garlic] startup: reusing healthy API on 8083; no payload sent\");\n"
+  ]
+ ],
+ [
+  371,
+  371,
+  [
+   "#else\n",
+   "    return failure(JobType::startup, \"Modo de teste indisponível.\");\n",
+   "#endif\n"
   ]
  ]
 ]

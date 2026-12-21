@@ -107,7 +107,7 @@ static int runtime_request(int port,const char *method,const char *path,const ch
     strcpy(out,content+4);return status;
 }
 #endif
-int main(void) {
+static int install(sc_runtime_request request) {
     char destination[1600],stage[1600],archive[1600],app[1600];struct stat s;
     snprintf(destination,sizeof destination,"%s/" TITLE,INSTALL_BASE);
     if(!lstat(destination,&s)){report("O aplicativo ja esta instalado. Abra PS5 SaveCloud no menu.");return 1;}
@@ -118,6 +118,12 @@ int main(void) {
         return 3;
     }
 #endif
+    char config[16384], preview[16500];
+    if(request(7070,"GET","/api/autoloader/config",NULL,config,sizeof config)!=200 ||
+       sc_autoload_add(config,preview,sizeof preview)) {
+        report("Abra o Prospero Manager e verifique o autoloader na porta 7070 antes de instalar.");
+        return 6;
+    }
     snprintf(stage,sizeof stage,"%s/.savecloud-install-XXXXXX",INSTALL_BASE);
     if(parents(destination) || directory(INSTALL_BASE) || !mkdtemp(stage)){report("Nao foi possivel preparar a instalacao. Saves preservados.");return 2;}
 #ifdef SC_EXTERNAL_PACKAGE
@@ -144,15 +150,21 @@ int main(void) {
 #endif
     rmdir(stage);
     char error[512]={0};
-#ifndef SC_INSTALL_HOST
-    int net=sceNetInit();int pool=net==0 ? sceNetPoolCreate("savecloud_installer",128*1024,0) : -1;
-    if(pool<0){report("Interface instalada, mas a rede do instalador nao iniciou. Abra o app para tentar iniciar o servico.");return 6;}
-    int boot=sc_bootstrap_install(INSTALL_DATA,destination,runtime_request,error,sizeof error);
-    sceNetPoolDestroy(pool);
-#else
-    int boot=sc_bootstrap_install(INSTALL_DATA,destination,sc_installer_test_request,error,sizeof error);
-#endif
+    int boot=sc_bootstrap_install(INSTALL_DATA,destination,request,error,sizeof error);
     if(boot){report(error);report("A interface foi instalada; a configuracao do servico precisa ser concluida.");return 7;}
-    report("Interface e servico instalados. Backup automatico ativado. Abra PS5 SaveCloud e autorize o Drive se necessario.");
+    report("Interface e servico instalados. Mantenha o Prospero Manager ativo. O SaveCloud pode ficar fechado.");
     return 0;
+}
+
+int main(void) {
+#ifdef SC_INSTALL_HOST
+    return install(sc_installer_test_request);
+#else
+    int net=sceNetInit();
+    int pool=net==0 ? sceNetPoolCreate("savecloud_installer",128*1024,0) : -1;
+    if(pool<0){report("Falha ao iniciar a rede. Instalacao cancelada.");return 6;}
+    int result=install(runtime_request);
+    sceNetPoolDestroy(pool);
+    return result;
+#endif
 }

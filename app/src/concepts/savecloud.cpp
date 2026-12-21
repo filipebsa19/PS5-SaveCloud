@@ -96,6 +96,7 @@ class SaveCloud final : public app::Concept
     Page page_ = Page::home;
     Task task_ = Task::none;
     float clock_ = 0, poll_ = 0;
+    bool drive_busy_ = false;
     bool ready_ = false, drive_enabled_ = false, authorized_ = false, external_enabled_ = false,
          automatic_ = false;
     bool validated_ = false, confirm_restore_ = false;
@@ -523,16 +524,18 @@ class SaveCloud final : public app::Concept
         else if (previous == Task::status)
         {
             authorized_ = flag(v, "authorized");
+            drive_busy_ = flag(v, "busy");
             request(Task::local, "/api/savecloud/backups");
         }
         else if (previous == Task::local)
         {
             backups_ = sc::parse_backups(v, false);
-            if (authorized_)
+            if (authorized_ && !drive_busy_)
                 request(Task::cloud, "/api/savecloud/drive/backups");
             else
             {
-                message_ = "Catálogo atualizado. Backups no disco externo funcionam sem internet.";
+                message_ = drive_busy_ ? "Drive ocupado. Exibindo cópias locais. Atualize após o envio."
+                                       : "Catálogo atualizado. Backups no disco externo funcionam sem internet.";
                 ready_ = true;
                 home();
             }

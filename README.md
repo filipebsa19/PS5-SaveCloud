@@ -8,6 +8,9 @@ O PS5 SaveCloud reúne saves nativos de PS5 e PS4, ports e recompilações em um
 
 > **0.5.0 · Edição comunitária em código-fonte.** Para PS5 com ambiente homebrew já funcional. Este repositório contém as alterações do SaveCloud e ferramentas de compilação local. Não inclui o aplicativo completo pré-compilado, dados de jogador, credenciais, jogos ou firmware. Projeto independente, sem vínculo com a Sony ou o Google.
 
+> [!IMPORTANT]
+> **Abra o Prospero Manager e mantenha-o em execução no PS5.** A instalação usa a porta local 7070. Após cada reinicialização, o autoloader do Prospero precisa estar ativo para iniciar o serviço `ps5-savecloud.elf`. Você pode deixar a interface do SaveCloud fechada durante o jogo.
+
 **[Baixar o instalador ELF](https://github.com/filipebsa19/PS5-SaveCloud/releases/download/v0.5.0/PS5-SaveCloud-Installer.elf)** · Requer o pacote local [PS5-SaveCloud-App.zip](BUILD.md#instalador-separado). O ZIP de código-fonte do GitHub não serve para instalação.
 
 ## Como funciona
@@ -23,10 +26,16 @@ Uma queda de energia ou travamento pode impedir a última cópia. Confira a data
 
 ## Primeira configuração
 
-1. [Compile o projeto](BUILD.md) e inicie o serviço. Com o instalador completo, o Prospero Manager registra o serviço no autoloader e ativa o backup ao fechar o jogo.
+1. Abra o **Prospero Manager**, [compile o pacote atualizado](BUILD.md) e execute o instalador. Ele registra o serviço no autoloader do Prospero e ativa o backup ao fechar o jogo.
 2. Em uma rede local confiável, abra `http://IP-DO-PS5:8083/` no navegador. Verifique **Jogos e perfis** e marque **Fazer backup quando eu fechar um jogo**.
 3. Para guardar uma segunda cópia, selecione o disco em **Salvar também no disco externo**. O aplicativo usa a pasta `PS5-SaveCloud/backups` e um marcador para reconhecer o disco.
 4. Selecione um jogo e use **Fazer backup dos selecionados**. Confira o novo arquivo em **Restaurar saves**. Repita após fechar um jogo para validar o modo automático.
+
+### Como conferir o backup automático
+
+Abra `http://IP-DO-PS5:8083/api/cloud/auto_status` em um dispositivo da rede local. Confira se `watcher_running` e `auto_enabled` estão em `true`. Sem abrir a interface do SaveCloud, inicie um jogo com progresso, mantenha-o aberto por pelo menos 20 segundos e feche-o normalmente. Confira o horário da nova cópia no destino. O aviso de início não confirma que o upload terminou.
+
+Se a página não responder, confira no Prospero se o autoloader está habilitado e se há uma única entrada para `ps5-savecloud.elf`. O arquivo precisa ter o tamanho do serviço compilado. Se estiver vazio, feche os jogos, confirme que o serviço está parado e substitua apenas esse arquivo no Prospero pela cópia íntegra. Preserve `/data/savecloud` e seus backups. A interface consulta o serviço sem tentar reinstalá-lo se ele estiver ocupado. Durante um envio ao Drive, ela pode exibir apenas as cópias locais. Atualize o catálogo após a transferência.
 
 **Segurança da rede.** O painel usa HTTP e aceita operações de escrita. Mantenha a porta 8083 restrita a dispositivos confiáveis. Nunca a exponha à internet. Proteja os arquivos de backup como dados pessoais.
 

@@ -51,3 +51,30 @@ TEST(SaveCloudStartup, RestrictsManagerRequestsToItsPayloadStartup)
     EXPECT_FALSE(r.ok);
     EXPECT_EQ(r.error, "Unsupported SaveCloud startup request");
 }
+
+TEST(SaveCloudStartup, AutoloaderOwnsServiceEvenIfHealthCheckTimesOut)
+{
+    for (bool available : {false, true})
+    {
+        int probes = 0;
+        garlic::Worker::Hooks hooks;
+        hooks.healthy = [&](garlic::Status *) { ++probes; return available; };
+        garlic::Worker worker(hooks);
+        ASSERT_TRUE(worker.start({garlic::JobType::startup}));
+        garlic::Result result;
+        bool received = false;
+        for (int i = 0; i < 2000 && !received; ++i)
+        {
+            received = worker.try_result(&result);
+            if (!received)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        worker.stop();
+        ASSERT_TRUE(received);
+        EXPECT_EQ(probes, 1);
+        EXPECT_FALSE(result.started_daemon);
+        EXPECT_EQ(result.error.empty(), available);
+        if (!available)
+            EXPECT_NE(result.error.find("autoloader"), std::string::npos);
+    }
+}
