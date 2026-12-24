@@ -1,4 +1,5 @@
 #define SC_OUTBOX "/data/savecloud/outbox"
+#include "savecloud_changes.inc"
 static int sc_queue_drive(const char *stage,const char *name,char *queued,size_t cap,char *error,size_t error_cap) {
     if (!sc_relative_path(name) || strchr(name,'/')) return -1;
     mkdir(SC_OUTBOX,0700);snprintf(queued,cap,"%s/%s",SC_OUTBOX,name);
@@ -15,11 +16,12 @@ static void *sc_outbox_thread(void *unused) {
             while (dir && !garlic_lifecycle_stopping() && (entry=readdir(dir))) {
                 size_t n=strlen(entry->d_name);
                 if (n<20 || strcmp(entry->d_name+n-4,".zip") || !sc_relative_path(entry->d_name)) continue;
-                const char *p=strstr(entry->d_name,"PPSA");if (!p) p=strstr(entry->d_name,"CUSA");
-                if (!p || strlen(p)<9) continue;
+                const char *p=strchr(entry->d_name,'_');
+                if (!p || strlen(++p)<10 || p[9]!='_' || strspn(p,"ABCDEFGHIJKLMNOPQRSTUVWXYZ")!=4 ||
+                    strspn(p+4,"0123456789")!=5) continue;
                 char title[16]={0},path[MAX_PATH_LEN],result[512];memcpy(title,p,9);
                 snprintf(path,sizeof path,"%s/%s",SC_OUTBOX,entry->d_name);
-                if (!sc_drive_upload(path,entry->d_name,title,result,sizeof result)) unlink(path);
+                if (!sc_drive_upload(path,entry->d_name,title,result,sizeof result)) {sc_note_uploaded(title,entry->d_name,result,path,NULL);unlink(path);}
                 break;
             }
             if (dir) closedir(dir);

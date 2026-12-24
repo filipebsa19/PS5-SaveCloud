@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101d30"><title>SaveCloud • PS5</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a1424;color:#edf4ff;font:16px/1.5 system-ui,sans-serif}main{max-width:780px;margin:auto;padding:20px 16px 90px}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}header{margin-bottom:20px}b{color:#66e3c5;font-size:21px}small,p,summary{color:#b5c7db}h1{font-size:27px;letter-spacing:-.6px;margin:18px 0 10px}h2{font-size:19px;margin:0}p{margin:8px 0 13px}button,input,select{color:inherit;font:inherit;min-height:46px;border:1px solid #385370;border-radius:13px;background:#152941;padding:10px 13px;max-width:100%}button{font-weight:600;cursor:pointer;touch-action:manipulation}input:not([type=checkbox]),select{display:block;width:100%;margin:8px 0 12px;background:#0b192b}button:disabled{opacity:.52}button.main{background:#6de2c5;color:#082422;border:0}.danger{color:#ffbdb4;border-color:#a85755}section,article,dialog{background:#13243b;border:1px solid #2d415c;border-radius:20px;color:inherit;padding:16px;margin:12px 0}dialog{position:fixed;width:min(94%,510px);margin:auto;padding:22px}dialog::backdrop{background:#050c19ce}#msg{font-size:14px;color:#86ecd4;white-space:pre-line;overflow-wrap:anywhere}#msg.bad{color:#ffb4ab}.game{display:flex;justify-content:space-between;text-align:left;width:100%;padding:16px;align-items:center;margin:10px 0;word-break:break-word}.game small{display:block;font-weight:400;margin-top:6px}.group{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}.group label{display:flex;align-items:center;background:#0b1b30;border-radius:11px;padding:9px;gap:5px;font-size:14px;min-height:42px}.group label:has(:checked){outline:2px solid #6de2c5}input[type=checkbox]{min-height:0;width:18px;height:18px;accent-color:#6de2c5;margin:0}.tools{display:flex;gap:8px;flex-wrap:wrap}.tools button{font-size:14px;flex:1}#bar{position:sticky;bottom:8px;background:#203752;padding:12px;border-radius:16px;box-shadow:0 6px 36px #050d19;border:1px solid #456282}.pill{color:#a3f1da;font-size:13px;border:1px solid #36675f;border-radius:20px;padding:4px 10px}img{display:block;width:100%;max-height:260px;object-fit:contain;border-radius:12px;margin-top:12px}#info{font-size:13px}#details{white-space:pre-line}button:focus-visible{outline:3px solid #71e4ca}[hidden]{display:none!important}body.busy main{pointer-events:none;opacity:.65}#wait{position:fixed;bottom:12px;left:4%;right:4%;background:#26465a;border-radius:16px;text-align:center;padding:15px}
+.game-row{display:flex;gap:8px;align-items:stretch;margin:10px 0}.game-row .game{margin:0;min-width:0;flex:1}.game-row .remove-game{align-self:center;flex:none;color:#ffbeb7;padding:10px;font-size:14px}
+</style></head><body><main>
+<header><b>☁ SaveCloud</b><span class="pill" id="badge">PS5</span></header>
+<section id="auth" hidden><h2>Entrar no PS5</h2><p>Use a conta local do SaveCloud.</p><form id="login"><label>Usuário<input id="user" required maxlength="40" autocomplete="username" pattern="[a-zA-Z0-9_.\-]+"></label><label>Senha<input id="pw" required type="password" minlength="10" maxlength="128" autocomplete="current-password"></label>
+<label id="setup" hidden>Código do PS5 para criar ou alterar a conta<input id="pin" inputmode="numeric" maxlength="8" placeholder="Deixe vazio para entrar"></label><button class="main">Entrar</button></form></section>
+<div id="app" hidden><nav><button id="back" hidden>‹ Jogos</button><button id="refresh">Atualizar</button><button id="exit" hidden>Sair</button></nav><p id="info"></p></div>
+<div id="msg" role="status"></div><div id="view"></div><div id="bar" hidden></div>
+<dialog id="dialog"><h2 id="heading"></h2><p id="details"></p><div id="fields"></div><div class="row"><button id="cancel">Cancelar</button><button class="main" id="yes">Confirmar</button></div></dialog>
+</main><div id="wait" hidden>Verificando…</div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),el=(tag,txt,cls)=>{const a=document.createElement(tag);if(txt!=null)a.textContent=txt;if(cls)a.className=cls;return a};
+let key=sessionStorage.getItem('sc')||'',rights=0,games=new Map(),game='',picked=new Set(),busy=false,driveOK=false,images=[],epoch=0;
+const btn=(txt,fn,cls)=>{const b=el('button',txt,cls);b.type='button';b.onclick=fn;return b};
+function msg(s,bad=false){$('msg').textContent=s;$('msg').className=bad?'bad':''}
+function note(s){$('wait').textContent=s}
+async function run(fn){if(busy)return;busy=true;document.body.classList.add('busy');$('wait').hidden=false;note('Consultando o PS5…');msg('');try{await fn()}catch(e){msg(e.message,true);window.scrollTo(0,0)}finally{busy=false;document.body.classList.remove('busy');$('wait').hidden=true}}
+async function api(url,body,binary=false){const r=await fetch(url,{method:body?'POST':'GET',headers:{'X-SaveCloud':key||'login',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});if(!r.ok)throw Error('O PS5 não respondeu. Confira a rede.');if(binary&&r.headers.get('Content-Type')?.includes('octet-stream'))return r.arrayBuffer();const v=await r.json();if(v.error){if(v.error.includes('autorizado')&&key!=='open'){sessionStorage.removeItem('sc');key='';$('auth').hidden=false;$('app').hidden=true;$('view').replaceChildren();$('bar').hidden=true}throw Error(v.error)}return v}
+function ask(title,detail,yes,fields=[],danger=false){return new Promise(resolve=>{const d=$('dialog');$('heading').textContent=title;$('details').textContent=detail;$('fields').replaceChildren(...fields);$('yes').textContent=yes;$('yes').className=danger?'danger':'main';$('yes').onclick=()=>d.close('ok');$('cancel').onclick=()=>d.close('no');d.returnValue='no';d.onclose=()=>{document.body.classList.add('busy');$('wait').hidden=false;resolve(d.returnValue==='ok')};document.body.classList.remove('busy');$('wait').hidden=true;d.showModal()})}
+const size=n=>(n/1e6).toLocaleString('pt-BR',{maximumFractionDigits:1})+' MB';
+const date=n=>n.slice(6,8)+'/'+n.slice(4,6)+'/'+n.slice(0,4)+' · '+n.slice(9,11)+':'+n.slice(11,13)+':'+n.slice(13,15);
+function add(id,name,b){if((id==='PPSA38500'||id==='PPSA01547')&&(!name||name===id))name='Grand Theft Auto VI';if(!/^[A-Z]{4}[0-9]{5}$/.test(id))return;let g=games.get(id);if(!g){g={id,name:name||id,rows:new Map(),available:false};games.set(id,g)}if(name&&g.name===id)g.name=name;if(!b){g.available=true;return}if(!/^\d{8}-\d{6}_/.test(b.name)||(!/(?:_all_enc|_confirmed)\.zip$/.test(b.name)&&!(b.path&&b.name.slice(15)==='_'+id+'_before_restore.zip')))return;let k=id+"|"+b.name+'|'+b.bytes;let row=g.rows.get(k);if(!row){row={name:b.name,bytes:b.bytes,copies:[],protected:b.name.endsWith('_confirmed.zip')};g.rows.set(k,row)}row.copies.push(b)}
+function groupGames(sources){
+ const byId=new Map(sources.map(s=>[s.id,s])), grouped=new Map();
+ for(const x of games.values()){
+  const s=byId.get(x.id),meta=[...x.rows.values()].flatMap(r=>r.copies).find(c=>c.game_key);
+  let name=[s?.name,x.name].find(n=>n&&n!=='Jogo não identificado'&&!/^[A-Z]{4}\d{5}$/.test(n.trim()));
+  if(['PPSA38500','PPSA01547'].includes(x.id))name='Grand Theft Auto VI';
+  if(['PPSA07631','PPSA07632'].includes(x.id)&&!name)name='SAROS';
+  if(x.id==='PPSA34579'&&!name)name='Phantom Blade Zero';
+  let platform=s?.kind||meta?.game_key.split(':')[0];
+  if(platform==='port/recomp')platform='port';
+  if(!['PS5','PS4','port'].includes(platform))platform=x.id.startsWith('CUSA')?'PS4':x.id.startsWith('PPSA')?'PS5':'port';
+  const norm=(name||'').replace(/[™®]/g,'').replace(/[^a-zA-Z0-9\u0080-\uFFFF]/g,'').replace(/[A-Z]/g,c=>c.toLowerCase());
+  const k=norm?platform+':'+norm:'unknown:'+x.id;
+  let g=grouped.get(k);
+  if(!g){g={id:k,name:name||'Jogo não identificado',ids:new Set(),rows:new Map(),available:false,source:''};grouped.set(k,g)}
+  g.ids.add(x.id);
+  if(x.available){g.available=true;if(!g.source||s?.installed)g.source=x.id}
+  for(const [n,r] of x.rows)g.rows.set(n,r);
+ }
+ games.clear();for(const [k,g] of grouped)games.set(k,g)
+}
+async function load(){
+ const settings=await api('/api/savecloud/settings');const state=await api('/api/savecloud/drive/status');const local=await api('/api/savecloud/backups');const src=await api('/api/savecloud/sources');picked.clear();games.clear();
+ for(const s of src.sources||[])if(s.available)add(s.id,s.name);
+ for(const x of local.backups||[])add(x.title_id,x.game_name,{...x,name:x.path.split('/').pop(),place:x.location==='external'?'HD externo':'Console'});
+ driveOK=false;
+ if(state.authorized)try{let token='',pages=0;do{const d=await api('/api/savecloud/drive/backups'+(token?'?page_token='+encodeURIComponent(token):''));for(const f of d.files||[]){let p=f.appProperties;if(p?.format==='ps5-savecloud-v2')add(p.title_id,p.game_name,{title_id:p.title_id,game_key:p.game_key,drive_id:f.id,name:f.name,bytes:+f.size,place:'Google Drive'})}token=d.nextPageToken;if(++pages>100)throw Error()}while(token);driveOK=true}catch(e){if(!key)throw e;msg('Catálogo do Drive incompleto. Atualize para conferir.',true)}
+ groupGames(src.sources||[]);
+ $('info').textContent=(settings.external_connected?'HD conectado':settings.drive_only?'Somente Drive':'Sem HD')+'   ·   '+(driveOK?'Drive conectado':'Drive sem confirmação')+'   ·   '+(rights===2?'Pode excluir':'Sem exclusão');
+ $('app').hidden=false;$('auth').hidden=true;render()
+}
+function rows(g){return [...g.rows.values()].sort((a,b)=>b.name.localeCompare(a.name))}
+function render(){epoch++;images.forEach(u=>URL.revokeObjectURL(u));images=[];const v=$('view');v.replaceChildren();$('bar').hidden=true;const g=games.get(game);$('back').hidden=!g;
+ if(!g){game='';v.append(el('h1','Meus jogos'));const q=el('input');q.type='search';q.placeholder='Buscar um jogo';const list=el('div');v.append(q,list);const show=()=>{list.replaceChildren();for(const x of [...games.values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))){if(!x.name.toLowerCase().includes(q.value.toLowerCase()))continue;const r=rows(x);const b=btn('',()=>{game=x.id;render();window.scrollTo(0,0)},'game');const name=el('span',x.name);name.append(el('small',(r.length?r.length+' versões · '+date(r[0].name):'Sem cópias')));b.append(name,el('span','›'));const line=el('div',null,'game-row');line.append(b);if(rights===2&&r.length){const remove=btn('Excluir',()=>run(()=>clean(true,x.id)),'remove-game');remove.setAttribute('aria-label','Excluir todos os backups de '+x.name);line.append(remove)}list.append(line)}};q.oninput=show;show();return}
+ v.append(el('h1',g.name));if(g.available)v.append(btn('Criar backup',()=>run(()=>backup(g)),'main'));
+ if(rights===2&&g.rows.size){
+  v.append(el('p','Marque os locais para excluir. O save em uso é preservado.'));
+  v.append(btn('Excluir todos os backups',()=>run(()=>clean(true)),'danger'));
+ }
+ for(const r of rows(g)){
+  const card=el('article');card.append(el('h2',date(r.name)),el('small',size(r.bytes)+' por cópia'+(r.protected?' · Protegido':r.name.endsWith('_before_restore.zip')?' · Pré-restauração':'')));
+  const group=el('div',null,'group');for(const c of r.copies){const l=el('label');if(rights===2){const box=el('input');box.type='checkbox';box.checked=picked.has(c);box.onchange=()=>{if(box.checked)picked.add(c);else picked.delete(c);bar();const toggle=card.lastElementChild;if(toggle?.tagName==='BUTTON')toggle.textContent=r.copies.every(x=>picked.has(x))?'Desmarcar versão':'Marcar versão em todos os locais'};l.append(box)}l.append(c.place+(c.integrity==='failed'?' · Falha na verificação':c.integrity==='ok'?' · Arquivo verificado':''));group.append(l)}card.append(group);
+  const tools=el('div',null,'tools');let local=r.copies.find(c=>c.place==="Console")||r.copies.find(c=>c.path);
+  if(local)tools.append(btn('Ver prévia',()=>run(()=>preview(local,card))));
+  if(rights>=1){
+    const origin=el('select');origin.setAttribute('aria-label','Origem para restauração');
+    r.copies.forEach((c,i)=>origin.add(new Option(c.place+(c.integrity==='failed'?' · verificar novamente':''),String(i))));
+    origin.value=String(Math.max(0,r.copies.indexOf(local)));
+    if(r.copies.length>1)tools.append(origin);
+    tools.append(btn('Restaurar',()=>run(()=>restore(r.copies[Number(origin.value)])),'main'));
+  }
+  card.append(tools);if(rights===2){const full=r.copies.every(c=>picked.has(c));card.append(btn(full?'Desmarcar versão':'Marcar versão em todos os locais',()=>{for(const c of r.copies)full?picked.delete(c):picked.add(c);render()}))}
+  v.append(card)
+ }bar()
+}
+function bar(){const b=$('bar');b.hidden=!picked.size;b.replaceChildren(el('strong',picked.size+' selecionadas · '+size([...picked].reduce((n,c)=>n+c.bytes,0))));const tools=el('div',null,'tools');tools.append(btn('Desmarcar',()=>{picked.clear();render()}),btn('Excluir',()=>run(()=>clean(false)),'danger'));b.append(tools)}
+async function clean(all=false,id=game){
+ const g=games.get(id);if(!g||rights!==2)return;
+ const a=all?rows(g).flatMap(r=>r.copies):[...picked];if(!a.length||a.some(c=>!g.ids.has(c.title_id)||!g.rows.get(c.title_id+'|'+c.name+'|'+c.bytes)?.copies.includes(c)))return;
+ if(all){
+  const s=await api('/api/savecloud/settings');
+  if((s.drive_enabled&&!driveOK)||(s.external_enabled&&!s.external_connected))throw Error('Conecte os destinos configurados e atualize a lista antes de excluir tudo.');
+ }
+ const lines=all?['Console','HD externo','Google Drive'].map(place=>place+' · '+a.filter(c=>c.place===place).length):a.map(c=>date(c.name)+' · '+c.place+(c.name.endsWith('_confirmed.zip')?' · protegido':''));
+ const warning=(a.some(c=>c.path)?'\nConsole e HD externo: exclusão definitiva.':'')+(a.some(c=>c.drive_id)?'\nGoogle Drive: envio para a lixeira.':'');
+ if(!await ask((all?'Excluir todos os backups de ':'Excluir as cópias de ')+g.name+'?',(all?'Todas as edições deste jogo ('+g.ids.size+'). Inclui pontos protegidos e cópias pré-restauração.\n':'')+lines.join('\n')+'\n'+warning+'\nO save em uso será preservado.','Excluir',[],true))return;
+ let done=0;try{for(const c of a){note('Excluindo '+(done+1)+' de '+a.length);const v=await api('/api/savecloud/trash',{path:c.path||'',drive_id:c.drive_id||'',title_id:c.title_id,name:c.name,before_restore:c.name.endsWith("_before_restore.zip"),purge_local:!!c.path,expected_bytes:String(c.bytes)});if(!v.ok)throw Error('Exclusão não confirmada');picked.delete(c);done++}}finally{await load();msg(done+' cópias removidas. O Drive libera espaço após esvaziar a lixeira.')}
+}
+async function backup(g){if(!await ask('Criar backup?',g.name+' • Feche o jogo antes de continuar.','Criar'))return;await api('/api/cloud/upload_title?id='+encodeURIComponent(g.source)+'&mode=enc');for(let i=0;i<600;i++){await new Promise(r=>setTimeout(r,1200));const s=await api('/api/cloud/status');note(s.active||'Criando backup…');if(!s.running){if(!s.last_ok)throw Error(s.last_error||'Confira o status do backup.');await load();msg('Backup criado.');return}}throw Error('Confira o andamento no PS5.')}
+async function preview(c,card){const data=await api('/api/savecloud/preview',{path:c.path,title_id:c.title_id,index:0},true);if(!(data instanceof ArrayBuffer))throw Error('Sem prévia.');const buf=new Uint8Array(data),i=buf.indexOf(0);if(i<0)return;const head=new TextDecoder().decode(buf.slice(0,i)).split('\n');card.querySelector('.preview')?.remove();let div=el('div',null,'preview');div.append(el('p',head.slice(3).join('\n')||'Sem detalhes da cena.'));if(i+1<buf.length){let u=URL.createObjectURL(new Blob([buf.slice(i+1)],{type:buf[i+1]===137?'image/png':'image/jpeg'}));images.push(u);let img=el('img');img.src=u;div.append(img)}card.append(div)}
+async function restore(c){note('Verificando o arquivo…');const p=await api('/api/savecloud/restore/prepare',c.drive_id?{drive_id:c.drive_id}:{path:c.path});const users=(await api('/api/users')).users;if(!users.length||!p.token||p.title_id!==c.title_id)throw Error('Confira o perfil e o jogo no PS5.');
+ let source=p.profiles?.[0]||'',target=p.target_uid;
+ if(users.length===1)target=users[0].id;
+ if(p.profiles?.includes(target))source=target;
+ if(!users.some(u=>u.id===target)||(p.profiles?.length>1&&!p.profiles.includes(target))){const fields=[],src=el('select'),dst=el('select');if(p.profiles.length>1){for(const x of p.profiles)src.add(new Option(x,x));src.value=source;fields.push('Perfil do backup',src)}for(const u of users)dst.add(new Option(u.name,u.id));dst.value=target;fields.push('Perfil no PS5',dst);if(!await ask('Escolher perfil',date(c.name),'Verificar',fields))return;target=dst.value;source=src.value||source}
+ const args={token:p.token,source_uid:source,target_uid:target,target_title:p.target_title||c.title_id};note('Verificando compatibilidade…');const test=await api('/api/savecloud/restore/validate_native',args);if(!test.ok)throw Error('Falha na validação.');
+ if(!await ask('Restaurar este progresso?',games.get(game).name+'\n'+date(c.name)+' · '+c.place+'\nPerfil: '+(users.find(u=>u.id===target)?.name||target) +'\n\nO save atual será preservado antes da troca. Mantenha o jogo fechado.','Restaurar'))return;
+ note('Restaurando no PS5…');const result=await api('/api/savecloud/restore/commit',{...args,confirm_selected:true});if(!result.ok)throw Error('Restauração não confirmada.');msg('Restauração concluída. Confira no jogo.');window.scrollTo(0,0)}
+$('back').onclick=()=>{game='';picked.clear();msg('');render()};$('refresh').onclick=()=>run(load);
+$('exit').onclick=async()=>{sessionStorage.removeItem('sc');try{await api('/logout',{})}finally{location.reload()}};
+$('pin').oninput=()=>{$('login').querySelector('button').textContent=$('pin').value?'Salvar nova conta':'Entrar'};
+$('login').onsubmit=e=>{e.preventDefault();run(async()=>{const bytes=new TextEncoder().encode($('pw').value);$('pw').value='';if(bytes.length>128)throw Error('Senha muito longa.');let pw=Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');const code=$('pin').value;const v=await api(code?'/setup':'/login',{user:$('user').value,pw,code});key=v.key;sessionStorage.setItem('sc',key);$('pin').value='';await load()})};
+run(async()=>{const s=await api('/session');rights=s.rights;$('badge').textContent=s.mode===1?'Rede local aberta':'Conta local';$('exit').hidden=s.mode!==2;
+if(s.mode===1)key='open';else if(s.mode===2){if(key==='open')key='';$('setup').hidden=!s.setup;if(!key){$('auth').hidden=false;return}}else throw Error('Ative o acesso no PS5.');await load()});
+</script></body></html>

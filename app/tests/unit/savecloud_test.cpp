@@ -124,3 +124,110 @@ TEST_F(SaveCloudUi, RecoveryAndDriveScreensReturnSafelyWithoutWrites)
     send(*design, press(hui::Action::back), 0.2f);
     expect_drawable(*design);
 }
+
+TEST(SaveCloud, MatchDriveByArchiveAndNotBySimilarGame)
+{
+    using namespace garlic::savecloud;
+    Backup disk{"PPSA99310","20261103-100500_PPSA99310_abc_all_enc.zip","/usb/file","","external"};
+    disk.bytes=128;
+    Backup drive=disk;
+    drive.location="Google Drive";drive.drive_id="a";drive.path.clear();
+    EXPECT_TRUE(same_archive(disk,drive));
+    drive.bytes=129;EXPECT_FALSE(same_archive(disk,drive));
+    drive.bytes=128;drive.title="PPSA99999";EXPECT_FALSE(same_archive(disk,drive));
+    drive.title=disk.title;drive.name[14]='1';EXPECT_FALSE(same_archive(disk,drive));
+    drive.name=disk.name;disk.bytes=drive.bytes=0;EXPECT_FALSE(same_archive(disk,drive));
+}
+
+TEST(SaveCloud, CleanOnlyOlderCopiesAndRespectTargetAndEdition)
+{
+    using namespace garlic::savecloud;
+    Backup keep{"PPSA99310","20261103-100500_PPSA99310_all_enc.zip","/keep","","external"};
+    Backup a=keep;
+    EXPECT_FALSE(older_copy(a,keep,0));
+    a.name="20261103-100501_PPSA99310_all_enc.zip";
+    EXPECT_FALSE(older_copy(a,keep,0));
+    a.name="20261103-100459_PPSA99310_all_enc.zip";
+    EXPECT_TRUE(older_copy(a,keep,0));EXPECT_TRUE(older_copy(a,keep,2));
+    EXPECT_FALSE(older_copy(a,keep,1));EXPECT_FALSE(older_copy(a,keep,3));
+    auto c=a;c.location="Google Drive";c.path.clear();c.drive_id="cloud1";
+    EXPECT_TRUE(older_copy(c,keep,1));EXPECT_FALSE(older_copy(c,keep,2));
+    EXPECT_FALSE(same_copy(a,c));
+    auto p=a;p.name="20261103-100459_PPSA99310_confirmed.zip";
+    EXPECT_FALSE(older_copy(p,keep,0));
+    auto other=a;other.title="PPSA99199";EXPECT_FALSE(older_copy(other,keep,0));
+    std::vector<Backup> library{a,c,p,other,keep};
+    std::erase_if(library,[&](const Backup &x){return older_copy(x,keep,1);});
+    ASSERT_EQ(library.size(),4u);
+    EXPECT_TRUE(same_copy(a,library.front()));
+    EXPECT_TRUE(same_copy(keep,library.back()));
+}
+TEST_F(SaveCloudUi, MarkReviewAndBackInHistory)
+{
+    auto design=hui::concepts::make_savecloud(context_);design->enter();
+    send(*design,idle(),0.5f);
+    for(int i=0;i<2;i++)send(*design,press(hui::Action::confirm),0.2f);
+    for(int i=0;i<2;i++){
+        send(*design,nav(hui::Direction::down),0.2f);
+        send(*design,press(hui::Action::west),0.2f);
+    }
+    send(*design,press(hui::Action::north),0.2f);expect_drawable(*design);
+    send(*design,press(hui::Action::back),0.2f);expect_drawable(*design);
+}
+
+TEST(SaveCloud, CardDeletionIsRestrictedToExactEdition)
+{
+    using namespace garlic::savecloud;
+    Backup old{"PPSA38500","20261216-121212_PPSA38500_all_enc.zip","/a",{},"console","shared","GTA",{},90};
+    auto disk=old;disk.path="/b";disk.location="external";
+    auto cloud=old;cloud.path.clear();cloud.drive_id="id";cloud.location="Google Drive";
+    auto current=old;current.title="PPSA01547";current.path="/current";
+    auto choices=edition_copies({old,disk,cloud,cloud,current},old.title);
+    ASSERT_EQ(choices.size(),3u);
+    for(const auto &b:choices){EXPECT_EQ(b.title,old.title);EXPECT_TRUE(same_archive(b,old));}
+    EXPECT_FALSE(same_archive(current,old));
+    EXPECT_FALSE(same_copy(disk,old));
+}
+TEST(SaveCloud, LocalSafetyCopiesNeedMatchingTitle)
+{
+    auto doc=garlic::json::parse(R"({"backups":[
+     {"title_id":"PPSA38500","path":"/x/20261216-123456_PPSA38500_before_restore.zip","location":"external"},
+     {"title_id":"PPSA38500","path":"/x/20261216-123456_PPSA01547_before_restore.zip","location":"external"}]})");
+    EXPECT_EQ(garlic::savecloud::parse_backups(doc.root,false).size(),1u);
+}
+TEST(SaveCloud, UnifiedLibraryKeepsRestoreOrigins)
+{
+    using namespace garlic::savecloud;
+    std::vector<Backup> a(7);
+    for(int i=0;i<7;i++){
+        auto &b=a[i];b.title="PPSA0000"+std::to_string(i);b.path="/"+b.title;
+        b.name="20261216-121212_"+b.title+"_all_enc.zip";
+        b.game_name=i<4?"Phantom Blade Zero":"";
+    }
+    a[1].game_name="PHANTOM BLADE™ ZERO";a[2].game_name="";
+    Backup s=a[2];s.game_name="Phantom Blade Zero®";
+    a[3].game_name+=" 2";a[4].game_name=a[0].game_name;a[4].game_key="PS4:other";
+    resolve_library(a,{s});
+    EXPECT_EQ(game_copies(a,a[0]).size(),3u);
+    EXPECT_FALSE(same_archive(a[0],a[1]));
+    EXPECT_FALSE(same_game(a[5],a[6]));
+    EXPECT_EQ(a[2].title,"PPSA00002");
+}
+TEST(SaveCloud, ManualMultiSelectOnlyChangesChosenCopies)
+{
+    using namespace garlic::savecloud;
+    Backup a,b,c;
+    a.path="/first";b.path="/second";c.drive_id="drive";
+    std::vector<Backup> picked;
+    toggle_copies(picked,{b});
+    toggle_copies(picked,{a,c});
+    ASSERT_EQ(picked.size(),3u);
+    toggle_copies(picked,{a,c});
+    ASSERT_EQ(picked.size(),1u);
+    EXPECT_TRUE(same_copy(b,picked.front()));
+    toggle_copies(picked,{b});
+    EXPECT_TRUE(picked.empty());
+    picked.push_back(a);
+    toggle_copies(picked,{a,c});
+    EXPECT_EQ(picked.size(),2u);
+}

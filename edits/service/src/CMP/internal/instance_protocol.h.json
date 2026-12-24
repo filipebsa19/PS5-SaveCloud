@@ -1,9 +1,1 @@
-[
- [
-  8,
-  9,
-  [
-   "#define CMP_INSTANCE_APP_NAME \"ps5-savecloud\"\n"
-  ]
- ]
-]
+[[8, 9, ["#define CMP_INSTANCE_APP_NAME \"ps5-savecloud\"\n"]]]

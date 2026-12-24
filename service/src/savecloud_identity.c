@@ -10,6 +10,8 @@ static size_t normalized(const char *input,char output[512]) {
     size_t n=0;
     if (!input) return 0;
     for (const unsigned char *p=(const unsigned char*)input;*p && n<510;p++) {
+        if(!strncmp((const char*)p,"\xe2\x84\xa2",3)){p+=2;continue;}
+        if(!strncmp((const char*)p,"\xc2\xae",2)){p++;continue;}
         if (isalnum(*p) || *p>=128) output[n++]=(char)(*p<128 ? tolower(*p) : *p);
     }
     output[n]=0;return n;

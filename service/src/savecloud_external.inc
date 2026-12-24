@@ -44,6 +44,12 @@ static void sc_resolve_external(cloud_config_t *cfg) {
     }
     cfg->targets.usb.path[0]=0;
 }
+static int sc_disk_connected(const cloud_config_t *cfg) {
+    return cfg->targets.usb.enabled && sc_external_ready(cfg->targets.usb.path);
+}
+static int sc_drive_only(const cloud_config_t *cfg) {
+    return cfg->targets.drive_enabled && !strcmp(cfg->drive.mode,"direct") && !sc_disk_connected(cfg);
+}
 static void sc_send_devices(int sock) {
     char json[4096];size_t used=(size_t)snprintf(json,sizeof json,"{\"devices\":[");int count=0;
     for (int i=0;i<8;i++) {

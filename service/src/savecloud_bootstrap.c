@@ -81,7 +81,7 @@ int sc_bootstrap_install(const char *data_root,const char *app_root,sc_runtime_r
     /* Preserve an existing selected disk, or recognize a recovery-kit disk. */
     char external[1536]={0};int external_enabled=boolean(json,"external_enabled");
     if(external_enabled && string_value(json,"external_path",external,sizeof external))FAIL("Cannot preserve the configured external disk");
-    if(!external[0])for(int i=0;i<8;i++) {
+    if(!external_enabled && !external[0])for(int i=0;i<8;i++) {
         char marker[128];struct stat st;snprintf(marker,sizeof marker,"/mnt/usb%d/PS5-SaveCloud/device.id",i);
         if(!lstat(marker,&st) && S_ISREG(st.st_mode)){snprintf(external,sizeof external,"/mnt/usb%d/PS5-SaveCloud/backups",i);external_enabled=1;break;}
     }
@@ -90,6 +90,13 @@ int sc_bootstrap_install(const char *data_root,const char *app_root,sc_runtime_r
     snprintf(body,sizeof body,"{\"auto_backup\":true,\"external_enabled\":%s,\"external_path\":\"%s\",\"drive_enabled\":%s}",external_enabled?"true":"false",external,authorized?"true":"false");
     if(request(8083,"POST","/api/savecloud/settings",body,json,sizeof json)!=200 || !boolean(json,"ok"))FAIL("Cannot activate automatic game-close backups");
     if(request(8083,"GET","/api/savecloud/settings",NULL,json,sizeof json)!=200 || !boolean(json,"auto_backup"))FAIL("Automatic backup configuration did not read back correctly");
+    /* Let the manager check its own official feed. Never interrupt a live
+       backup or replace the manager process from the installer. */
+    if(request(7070,"GET","/api/update",NULL,json,sizeof json)==200 && strstr(json,"\"auto_update\"")) {
+        if(!boolean(json,"auto_update"))
+            request(7070,"POST","/api/update/auto","{\"enabled\":true}",json,sizeof json);
+        request(7070,"POST","/api/update/check","{}",json,sizeof json);
+    }
     return 0;
 #undef FAIL
 }

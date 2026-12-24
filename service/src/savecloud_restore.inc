@@ -1,7 +1,7 @@
 /* Recovery UI/API. All paths come from validated archives and registered save roots. */
 #include "savecloud_title_identity.h"
 typedef struct {char kind;char prefix[512],destination[1024],uid[16],name[256];int ps4;} sc_restore_item;
-typedef struct {char token[33],root[1024],title[16],target_title[16],archive[1200],game_name[256],game_version[32],online_status[24];sc_online_result online_source,online_target;sc_restore_item items[256];unsigned count;uint64_t bytes;unsigned files;int confirmed,source_installed,native_count;} sc_restore_plan;
+typedef struct {char token[33],root[1024],title[16],target_title[16],game_name[256],game_version[32],online_status[24];sc_online_result online_source,online_target;sc_restore_item items[256];unsigned count;uint64_t bytes;unsigned files;int confirmed,source_installed,native_count;} sc_restore_plan;
 static sc_restore_plan recovery;
 static void sc_retarget_native(int sock,const char *body,const char *uid,const char *source,int commit,char *iobuf);
 static int sc_title_matches_recovery_name(const char *title) {
@@ -16,7 +16,7 @@ static int sc_retarget_pair_allowed(void) {
     return sc_title_matches_recovery_name(recovery.target_title);
 }
 static unsigned sc_edition_candidates(char ids[32][16]) {
-    unsigned count=0;recovery.source_installed=0;
+    unsigned count=0;recovery.source_installed=sc_owner(recovery.title)!=NULL;
     for (int i=0;i<g_title_count;i++) {
         if (!strcmp(g_titles[i].title_id,recovery.title)) {recovery.source_installed=1;continue;}
         if (strncmp(g_titles[i].title_id,recovery.title,4)) continue;
@@ -30,6 +30,8 @@ static unsigned sc_edition_candidates(char ids[32][16]) {
 static void sc_default_edition(void) {
     char ids[32][16];unsigned count=sc_edition_candidates(ids);
     strcpy(recovery.target_title,recovery.title);
+    if(sc_owner(recovery.title)&&count==1&&!sc_has_native(ids[0])){recovery.source_installed=1;return;}
+    if(!sc_installed(recovery.title)&&count==1&&sc_has_native(ids[0])){strcpy(recovery.target_title,ids[0]);return;}
     if (!recovery.source_installed && count==1) strcpy(recovery.target_title,ids[0]);
 }
 static void sc_refresh_online(void) {
@@ -88,6 +90,7 @@ static void sc_list_backup_root(const char *root,const char *kind,char *json,siz
         sc_source source={0};snprintf(source.title_id,sizeof source.title_id,"%s",title->d_name);
         strcpy(source.name,"backup");strcpy(source.path,"/data/placeholder/save");
         if (sc_validate_source(&source)) continue;
+        sc_watch_archive(title->d_name);
         char user_root[1200];snprintf(user_root,sizeof user_root,"%s/%s",root,title->d_name);
         DIR *users=opendir(user_root);if (!users) continue;struct dirent *user;
         while ((user=readdir(users))) {
@@ -100,13 +103,14 @@ static void sc_list_backup_root(const char *root,const char *kind,char *json,siz
                 char safe[9601];json_escape(path,safe,sizeof safe);
                 sc_game_identity identity={0};
                 if (sc_identity_read_zip(path,title->d_name,&identity)) {
-                    const char *name=lookup_title(title->d_name),*platform=!strncmp(title->d_name,"CUSA",4) ? "PS4" : "PS5";
+                    const char *name=sc_library_name(title->d_name),*platform=!strncmp(title->d_name,"CUSA",4) ? "PS4" : "PS5";
                     for (size_t i=0;i<g_sc_source_count;i++) if (!strcmp(g_sc_sources[i].title_id,title->d_name)) {platform="port";break;}
+                    if(!name)name=sc_saved_title_name(title->d_name);
                     if (name && strcmp(name,title->d_name)) sc_identity_make(&identity,name,platform,"");
                 }
                 char game_name[1537];json_escape(identity.name,game_name,sizeof game_name);
-                *used+=(size_t)snprintf(json+*used,cap-*used,"%s{\"title_id\":\"%s\",\"path\":\"%s\",\"location\":\"%s\",\"bytes\":%llu,\"recovery_point\":%s,\"game_key\":\"%s\",\"game_name\":\"%s\",\"game_version\":\"%s\"}",
-                    (*count)++ ? "," : "",title->d_name,safe,kind,(unsigned long long)info.st_size,sc_backup_is_recovery_point(file->d_name) ? "true" : "false",identity.key,game_name,identity.version);
+                *used+=(size_t)snprintf(json+*used,cap-*used,"%s{\"title_id\":\"%s\",\"path\":\"%s\",\"location\":\"%s\",\"integrity\":\"%s\",\"bytes\":%llu,\"recovery_point\":%s,\"game_key\":\"%s\",\"game_name\":\"%s\",\"game_version\":\"%s\"}",
+                    (*count)++ ? "," : "",title->d_name,safe,kind,sc_integrity(path,&info),(unsigned long long)info.st_size,sc_backup_is_recovery_point(file->d_name) ? "true" : "false",identity.key,game_name,identity.version);
             }
             closedir(files);
         }
@@ -196,13 +200,11 @@ static void sc_prepare_restore(int sock,const char *body) {
     memset(&recovery,0,sizeof recovery);recovery.confirmed=sc_backup_is_recovery_point(archive_name);strcpy(recovery.title,title);mkdir(BACKUP_TMP_DIR,0700);
     snprintf(recovery.root,sizeof recovery.root,"%s/restore-XXXXXX",BACKUP_TMP_DIR);
     if (!mkdtemp(recovery.root) || sc_unpack_backup(path,recovery.root,&recovery.bytes,&recovery.files,error,sizeof error)) goto failed;
-    snprintf(recovery.archive,sizeof recovery.archive,"%s/selected-backup.zip",recovery.root);
-    if (copy_file(path,recovery.archive) || !sc_files_equal(path,recovery.archive)) {snprintf(error,sizeof error,"Cannot preserve the selected recovery archive");goto failed;}
-    if (from_drive) unlink(path);
     g_title_count=0;load_app_db();
     sc_game_identity identity={0};
-    if (!sc_identity_read_zip(recovery.archive,title,&identity)) {snprintf(recovery.game_name,sizeof recovery.game_name,"%s",identity.name);snprintf(recovery.game_version,sizeof recovery.game_version,"%s",identity.version);}
-    else {const char *name=lookup_title(title);if (name && strcmp(name,title)) snprintf(recovery.game_name,sizeof recovery.game_name,"%s",name);}
+    if (!sc_identity_read_zip(path,title,&identity)) {snprintf(recovery.game_name,sizeof recovery.game_name,"%s",identity.name);snprintf(recovery.game_version,sizeof recovery.game_version,"%s",identity.version);}
+    else {const char *name=sc_library_name(title);if (name && *name && strcmp(name,title)) snprintf(recovery.game_name,sizeof recovery.game_name,"%s",name);}
+    if(from_drive)unlink(path);
     sc_default_edition();
     scan_saves();if (sc_load_restore_map(error,sizeof error)) goto failed;
     if (!recovery.game_name[0] && recovery.native_count) {
@@ -225,7 +227,7 @@ static void sc_prepare_restore(int sock,const char *body) {
     used+=(size_t)snprintf(json+used,sizeof json-used,"],\"target_title\":\"%s\",\"game_name\":\"%s\",\"edition_change\":%s,\"compatible_title\":\"%s\",\"edition_candidates\":[",recovery.target_title,game_name,
         strcmp(recovery.target_title,title) ? "true" : "false",editions_count==1 ? editions[0] : "");
     for (unsigned i=0;i<editions_count;i++) used+=(size_t)snprintf(json+used,sizeof json-used,"%s\"%s\"",i ? "," : "",editions[i]);
-    snprintf(json+used,sizeof json-used,"],\"online_identity\":\"%s\",\"structural_check_required\":%s}",recovery.online_status,strcmp(recovery.target_title,title) ? "true" : "false");http_json(sock,json);return;
+    snprintf(json+used,sizeof json-used,"],\"protected\":%s,\"online_identity\":\"%s\",\"structural_check_required\":%s}",recovery.confirmed?"true":"false",recovery.online_status,strcmp(recovery.target_title,title) ? "true" : "false");http_json(sock,json);return;
 failed:
     if (from_drive) unlink(path);
     recovery.token[0]=0;sc_restore_error(sock,error[0] ? error : "Cannot prepare restoration");
@@ -266,10 +268,12 @@ static int sc_restore_parameters(const char *body,char uid[16],char source[16],c
     if (strcmp(recovery.target_title,recovery.title) && !sc_title_data_compatible(recovery.title,recovery.target_title) && !strcmp(recovery.online_status,"different")) {
         snprintf(error,cap,"Public catalogues identify these codes as different games. Automatic edition recovery was stopped; backups are preserved");return -1;
     }
+    g_title_count=0;load_app_db();
+    char current_ids[32][16];sc_edition_candidates(current_ids);
     if (!strcmp(recovery.target_title,recovery.title) && !recovery.source_installed) {
         char ids[32][16];unsigned count=sc_edition_candidates(ids);
-        snprintf(error,cap,count>1 ? "More than one edition of this game is installed; choose the destination edition in the web interface" :
-            "Install this game or a matching edition before restoring; the backup remains preserved");return -1;
+        snprintf(error,cap,count>1 ? "Há mais de uma edição instalada. Não foi possível escolher o destino com segurança." :
+            "Jogo ou edição correspondente não identificado no PS5. Atualize o catálogo. Backup preservado.");return -1;
     }
     sc_game_identity target_identity;
     if (!sc_current_identity(recovery.target_title,&target_identity)) {
@@ -279,7 +283,8 @@ static int sc_restore_parameters(const char *body,char uid[16],char source[16],c
     }
     char running[32];
     if (auto_get_running_title(running,sizeof running,NULL) &&
-        (!strcmp(running,recovery.title) || !strcmp(running,recovery.target_title))) {
+        (!strcmp(running,recovery.title) || !strcmp(running,recovery.target_title) ||
+         (sc_owner(recovery.title)&&!strcmp(running,sc_owner(recovery.title))))) {
         snprintf(error,cap,"Close this game before restoring its saves");return -1;
     }
     return 0;
@@ -331,35 +336,6 @@ static void sc_validate_native_restore(int sock,const char *body) {
     }
     char json[256];snprintf(json,sizeof json,"{\"ok\":true,\"native_images_verified\":%u,\"installed\":false}",checked);http_json(sock,json);
 }
-/* A confirmed point is an immutable separate ZIP, never an automatic backup.
- * Restoring or creating a fresh save cannot promote it or delete it. */
-static void sc_confirm_recovery_point(int sock,const char *body) {
-    char token[64]={0};json_get_string(body,"token",token,sizeof token);
-    if (cmp_cloud_running() || g_mounted || !recovery.token[0] || strcmp(token,recovery.token) || !json_get_bool_default(body,"confirm_progress",0)) {
-        sc_restore_error(sock,"Verify the backup, confirm that it contains the progress to preserve, and wait for active operations");return;
-    }
-    char stamp[32],name[128],local[MAX_PATH_LEN],external[MAX_PATH_LEN],error[512]={0};
-    cloud_timestamp(stamp,sizeof stamp);
-    snprintf(name,sizeof name,"%s_%s_%s_confirmed.zip",stamp,recovery.title,recovery.token);
-    if (cloud_copy_staged_zip_target(recovery.archive,BACKUP_DEFAULT_LOCAL_DIR,recovery.title,"all",name,local,sizeof local,error,sizeof error)) {
-        sc_restore_error(sock,error);return;
-    }
-    cloud_config_t cfg;cloud_load_config(&cfg,error,sizeof error);sc_resolve_external(&cfg);
-    int usb=0,drive=0;
-    if (cfg.targets.usb.enabled && sc_external_ready(cfg.targets.usb.path)) {
-        usb=!cloud_copy_staged_zip_target(recovery.archive,cfg.targets.usb.path,recovery.title,"all",name,external,sizeof external,error,sizeof error);
-    }
-    if (cfg.targets.drive_enabled && !strcmp(cfg.drive.mode,"direct")) {
-        char result[1024]={0},queued[MAX_PATH_LEN]={0};
-        if (!sc_queue_drive(recovery.archive,name,queued,sizeof queued,error,sizeof error)) {
-            drive=!sc_drive_upload(recovery.archive,name,recovery.title,result,sizeof result);
-            if (drive) unlink(queued);
-        }
-    }
-    char json[2048],safe[1537];json_escape(local,safe,sizeof safe);
-    snprintf(json,sizeof json,"{\"ok\":true,\"recovery_point\":\"%s\",\"automatic_replacement_allowed\":false,\"local_verified\":true,\"external_verified\":%s,\"drive_verified\":%s}",safe,usb ? "true" : "false",drive ? "true" : "false");
-    http_json(sock,json);
-}
 static int sc_count_existing_save(const sc_source *source,const char *path,const char *relative,void *context) {
     (void)source;(void)path;(void)relative;(*(unsigned*)context)++;return 0;
 }
@@ -380,7 +356,7 @@ static int sc_before_restore_title(const char *title,char *iobuf,char *error,siz
     if (result) return -1;
     result=cloud_copy_staged_zip_target(stage,BACKUP_DEFAULT_LOCAL_DIR,title,"all",name,target,sizeof target,error,cap);
     cloud_config_t cfg;char ignored[256];cloud_load_config(&cfg,ignored,sizeof ignored);sc_resolve_external(&cfg);
-    if (!result && cfg.targets.usb.enabled) {
+    if (!result && cfg.targets.usb.enabled && !sc_drive_only(&cfg)) {
         if (!sc_external_ready(cfg.targets.usb.path)) result=-1;
         else result=cloud_copy_staged_zip_target(stage,cfg.targets.usb.path,title,"all",name,target,sizeof target,error,cap);
     }
@@ -390,7 +366,11 @@ static int sc_before_restore_title(const char *title,char *iobuf,char *error,siz
 static void sc_commit_restore(int sock,const char *body,char *iobuf) {
     char uid[16]={0},source[16]={0},error[512]={0};
     if (cmp_cloud_running() || g_mounted || sc_restore_parameters(body,uid,source,error,sizeof error)) {sc_restore_error(sock,error[0] ? error : "Wait for the current operation");return;}
-    if (!recovery.confirmed) {sc_restore_error(sock,"Choose a protected recovery point. An unconfirmed or newly created save cannot be installed automatically; confirm the desired backup progress first");return;}
+    /* Manual selection is bound to the prepared token, title and profile.
+       Background jobs cannot opt into a replacement by choosing the newest ZIP. */
+    if (!json_get_bool_default(body,"confirm_selected",0)) {
+        sc_restore_error(sock,"Confirme a versão selecionada antes de restaurar.");return;
+    }
     if (strcmp(recovery.target_title,recovery.title) && recovery.native_count) {sc_retarget_native(sock,body,uid,source,1,iobuf);return;}
     /* Rebuild and validate every selected native image before touching installed saves. */
     for (unsigned i=0;i<recovery.count;i++) {
@@ -422,4 +402,44 @@ static void sc_commit_restore(int sock,const char *body,char *iobuf) {
         completed++;
     }
     recovery.token[0]=0;scan_saves();char json[256];snprintf(json,sizeof json,"{\"ok\":true,\"restored\":%u,\"previous_backup_preserved\":true}",completed);http_json(sock,json);
+}
+
+/* Delete only explicitly selected backup archives. Never unlink live data. */
+static void sc_trash_request(int sock,const char *body){
+    struct sockaddr_in peer={0};socklen_t len=sizeof peer;
+    char id[260]={0},path[1600]={0},title[16]={0},name[300]={0};
+    if(getpeername(sock,(struct sockaddr*)&peer,&len)||peer.sin_family!=AF_INET||
+        ntohl(peer.sin_addr.s_addr)!=0x7f000001u||cmp_cloud_running()||g_mounted){
+        sc_restore_error(sock,"Use a interface local com o serviço livre.");return;
+    }
+    if(json_get_string(body,"path",path,sizeof path)||json_get_string(body,"drive_id",id,sizeof id)||
+       json_get_string(body,"title_id",title,sizeof title)||json_get_string(body,"name",name,sizeof name)||
+       (!!id[0]==!!path[0])||strlen(title)!=9||!backup_name_has_stamp(name)||!strstr(name,title)||
+       strlen(name)<5||strcmp(name+strlen(name)-4,".zip")||strchr(name,47)||strchr(name,92))goto bad;
+    if(id[0]){
+        if(sc_drive_trash(id,title,name))goto bad;
+    }else{
+        char canonical[2048],folder[64],trash[1700];
+        if(!sc_backup_path(path)||!realpath(path,canonical)||strcmp(path,canonical)||
+           strcmp(strrchr(path,'/')+1,name))goto bad;
+        snprintf(folder,sizeof folder,"/backups/%s/",title);
+        const char *start=strstr(path,folder);
+        if(!start||strchr(start+strlen(folder),'/')!=strrchr(path,'/'))goto bad;
+        if(json_get_bool_default(body,"purge_local",0)){
+            char expected[40]={0};struct stat st;
+            if(json_get_string(body,"expected_bytes",expected,sizeof expected) ||
+               lstat(path,&st)||!S_ISREG(st.st_mode)||st.st_size<=0||
+               (uint64_t)st.st_size!=strtoull(expected,NULL,10)||
+               strlen(name)<30||strncmp(name+16,title,9)||name[25]!='_'||
+               (strcmp(name+strlen(name)-12,"_all_enc.zip")&&!sc_backup_is_recovery_point(name)&&
+                !(json_get_bool_default(body,"before_restore",0)&&!strcmp(name+25,"_before_restore.zip")))||
+               unlink(path))goto bad;
+            http_json(sock,"{\"ok\":true}");return;
+        }
+        unsigned r;arc4random_buf(&r,sizeof r);
+        snprintf(trash,sizeof trash,"%s.%08x.trash",path,r);
+        if(!access(trash,F_OK)||rename(path,trash))goto bad;
+    }
+    http_json(sock,"{\"ok\":true}");return;
+bad:sc_restore_error(sock,"Não foi possível excluir esta cópia. Atualize a lista.");
 }

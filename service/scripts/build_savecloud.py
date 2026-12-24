@@ -12,7 +12,7 @@ if not (SDK/'target/include/ps5/kernel.h').is_file():raise SystemExit('Extract P
 if not (HB/'lib/libcurl.a').is_file():raise SystemExit('Extract the PS5 pacbrew development libraries first')
 
 def header(path,name,output):
-    data=path.read_bytes()
+    data=path.read_bytes()+(bytes(1) if name=="savecloud_phone_html" else b"")
     rows=[','.join(f'0x{x:02x}' for x in data[i:i+24]) for i in range(0,len(data),24)]
     value='static unsigned char '+name+'[]={\n'+',\n'.join(rows)+'\n};\nstatic const unsigned '+name+'_len='+str(len(data))+';\n'
     if not output.exists() or output.read_text()!=value:output.write_text(value)
@@ -21,15 +21,16 @@ ca=BUILD/'cacert.pem'
 if not ca.is_file():urllib.request.urlretrieve('https://curl.se/ca/cacert.pem',ca)
 assert ca.read_bytes().count(b'-----BEGIN CERTIFICATE-----')>20
 header(ca,'savecloud_ca_pem',ROOT/'src/savecloud_ca.h')
-header(ROOT/'src/savecloud_ui.html','savecloud_ui_html',ROOT/'src/savecloud_ui.h')
-ui=(ROOT/'src/ui.html').read_text().replace('__VERSION__','SaveCloud 0.5.0')
+header(ROOT/'src/savecloud_phone.html','savecloud_phone_html',ROOT/'src/savecloud_phone.h')
+header(ROOT/'src/savecloud_ui.html' ,'savecloud_ui_html',ROOT/'src/savecloud_ui.h')
+ui=(ROOT/'src/ui.html').read_text().replace('__VERSION__','SaveCloud 1.0.0')
 ui=ui.replace('"__I18N_DICTIONARIES__";', '\n'.join(p.read_text() for p in (ROOT/'src/i18n').glob('*.js')))
 (BUILD/'legacy-ui.html').write_text(ui)
 header(BUILD/'legacy-ui.html','src_ui_html',ROOT/'src/ui.h')
 
 flags=['-target','x86_64-sie-ps5','-fvisibility-nodllstorageclass=default','-isysroot',str(SDK),
        '-isystem',str(SDK/'target/include'),'-I'+str(ROOT/'src'),'-I'+str(HB/'include'),
-       '-O2','-std=gnu11','-D_BSD_SOURCE','-DCURL_STATICLIB','-DGARLIC_VERSION="SaveCloud-0.5.0"',
+       '-O2','-std=gnu11','-D_BSD_SOURCE','-DCURL_STATICLIB','-DGARLIC_VERSION="SaveCloud-1.0.0"',
        '-fno-stack-protector','-fno-plt','-femulated-tls','-ffunction-sections','-fdata-sections']
 sources=[ROOT/'src/main.c',ROOT/'src/miniz_tinfl.c',ROOT/'src/sqlite3.c',
          ROOT/'src/savecloud_sources.c',ROOT/'src/savecloud_events.c',ROOT/'src/savecloud_recovery.c',ROOT/'src/savecloud_identity.c',ROOT/'src/savecloud_online.c',ROOT/'src/savecloud_drive.c',*sorted((ROOT/'src/CMP').glob('*.c'))]

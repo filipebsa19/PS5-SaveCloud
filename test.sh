@@ -8,3 +8,8 @@ cc -Isrc tests/title_recovery_test.c src/savecloud_recovery.c src/savecloud_sour
 "$work/sources"
 "$work/recovery"
 "$work/title"
+
+cc -Isrc -Wno-deprecated-declarations tests/savecloud_changes_test.c -lcrypto -lminizip -lz -o "$work/content"
+"$work/content"
+cc -Isrc tests/audit_test.c src/savecloud_recovery.c src/savecloud_sources.c -o "$work/audit" -lminizip -lz -lpthread
+"$work/audit"

@@ -1,43 +1,32 @@
-# PS5 SaveCloud
+# PS5 SaveCloud 1.0
 
 **Feche o jogo. Guarde o progresso. Escolha de onde continuar.**
 
-O PS5 SaveCloud reúne saves nativos de PS5 e PS4, ports e recompilações em um só painel. O serviço acompanha o encerramento dos jogos e mantém um histórico de cópias no console. Você pode guardar outra cópia em um disco USB, no seu Google Drive ou nos dois.
+O PS5 SaveCloud reúne saves nativos de PS5 e PS4, ports e recompilações. Compare versões na TV ou pelo celular, veja quais cópias estão no console, no HD externo e no Google Drive e escolha de onde restaurar.
 
-[Como funciona](#como-funciona) · [Instalação](BUILD.md) · [Google Drive](#google-drive-opcional) · [Restaurar](#como-restaurar) · [Cadastrar um port](#e-se-o-zelda-estiver-em-outra-pasta)
+**[Baixar o instalador completo para PS5 (.elf)](https://github.com/filipebsa19/PS5-SaveCloud/releases/download/v1.0.0/PS5-SaveCloud-Instalar.elf)** · [Guia de uso](LEIA-ME-100.md) · [Compilação e créditos](BUILD.md)
 
-> **0.5.0 · Edição comunitária em código-fonte.** Para PS5 com ambiente homebrew já funcional. Este repositório contém as alterações do SaveCloud e ferramentas de compilação local. Não inclui o aplicativo completo pré-compilado, dados de jogador, credenciais, jogos ou firmware. Projeto independente, sem vínculo com a Sony ou o Google.
+## Instalação
 
-> [!IMPORTANT]
-> **Abra o Prospero Manager e mantenha-o em execução no PS5.** A instalação usa a porta local 7070. Após cada reinicialização, o autoloader do Prospero precisa estar ativo para iniciar o serviço `ps5-savecloud.elf`. Você pode deixar a interface do SaveCloud fechada durante o jogo.
+1. Use um PS5 com ambiente homebrew compatível e suporte a aplicativos em pasta. Feche os jogos e abra o **Prospero Manager** na porta 7070.
+2. Baixe apenas `PS5-SaveCloud-Instalar.elf` da [versão 1.0](https://github.com/filipebsa19/PS5-SaveCloud/releases/tag/v1.0.0). Carregue o arquivo pelo gerenciador de payloads. Ele inclui o aplicativo e o serviço em segundo plano.
+3. Abra o SaveCloud e confira os destinos dos backups. Para usar o celular, habilite o acesso em Configurações e leia o QR Code na tela inicial. Use uma rede privada confiável e mantenha a porta 8083 fora da internet.
 
-**[Baixar o instalador ELF](https://github.com/filipebsa19/PS5-SaveCloud/releases/download/v0.5.0/PS5-SaveCloud-Installer.elf)** · Requer o pacote local [PS5-SaveCloud-App.zip](BUILD.md#instalador-separado). O ZIP de código-fonte do GitHub não serve para instalação.
+> O instalador é para instalação nova. Se já existe uma instalação, ele a preserva e sai. Mantenha uma cópia independente do progresso antes de qualquer mudança. Não apague suas pastas para forçar uma atualização.
 
-## Como funciona
+## Como conferir o backup automático
 
-| Etapa | O que acontece |
-| --- | --- |
-| Durante o jogo | O serviço consulta o aplicativo em execução a cada 5 segundos. |
-| Ao fechar | Aguarda 15 segundos para o jogo terminar de gravar. O serviço precisa continuar ativo e o PS5 ligado. |
-| Ao salvar | Procura as origens registradas daquele título e cria uma cópia local. Os destinos opcionais dependem do disco disponível e da autorização do Drive. |
-| Ao recuperar | Você escolhe uma versão e confere o perfil e o destino antes de aplicar. O histórico permite voltar a um ponto anterior à reinstalação. |
+Mantenha o **Prospero Manager em execução** com o autoloader habilitado após cada reinício. A interface do SaveCloud pode ficar fechada. Salve uma partida, feche o jogo normalmente e confira o histórico. Se o conteúdo continuar igual, o monitor evita criar outra versão. Alguns jogos alteram dados internos até ao abrir o menu.
 
-Uma queda de energia ou travamento pode impedir a última cópia. Confira a data da versão no destino antes de apagar dados. Uma cópia que só existe na memória interna não sobrevive à formatação.
+## Como restaurar
 
-## Primeira configuração
+Abra a Biblioteca, escolha o jogo e a data, alterne a origem com L1 e R1 e selecione **Restaurar**. Confira o perfil e o resultado da validação antes de confirmar. O aplicativo preserva uma cópia do estado anterior. A identificação de edições pode consultar ProsperoPatches e OrbisPatches. A recuperação entre perfis ou edições depende do formato do jogo e dos slots disponíveis.
 
-1. Abra o **Prospero Manager**, [compile o pacote atualizado](BUILD.md) e execute o instalador. Ele registra o serviço no autoloader do Prospero e ativa o backup ao fechar o jogo.
-2. Em uma rede local confiável, abra `http://IP-DO-PS5:8083/` no navegador. Verifique **Jogos e perfis** e marque **Fazer backup quando eu fechar um jogo**.
-3. Para guardar uma segunda cópia, selecione o disco em **Salvar também no disco externo**. O aplicativo usa a pasta `PS5-SaveCloud/backups` e um marcador para reconhecer o disco.
-4. Selecione um jogo e use **Fazer backup dos selecionados**. Confira o novo arquivo em **Restaurar saves**. Repita após fechar um jogo para validar o modo automático.
+## Como excluir cópias
 
-### Como conferir o backup automático
+No histórico, aperte **Options**. Use **X** para marcar ou desmarcar versões e **Quadrado** para escolher os locais. **Triângulo** abre a confirmação. **Círculo** cancela a seleção. Na Biblioteca, Options permite excluir todos os backups daquele jogo, incluindo as edições agrupadas. Confira os destinos antes de confirmar.
 
-Abra `http://IP-DO-PS5:8083/api/cloud/auto_status` em um dispositivo da rede local. Confira se `watcher_running` e `auto_enabled` estão em `true`. Sem abrir a interface do SaveCloud, inicie um jogo com progresso, mantenha-o aberto por pelo menos 20 segundos e feche-o normalmente. Confira o horário da nova cópia no destino. O aviso de início não confirma que o upload terminou.
-
-Se a página não responder, confira no Prospero se o autoloader está habilitado e se há uma única entrada para `ps5-savecloud.elf`. O arquivo precisa ter o tamanho do serviço compilado. Se estiver vazio, feche os jogos, confirme que o serviço está parado e substitua apenas esse arquivo no Prospero pela cópia íntegra. Preserve `/data/savecloud` e seus backups. A interface consulta o serviço sem tentar reinstalá-lo se ele estiver ocupado. Durante um envio ao Drive, ela pode exibir apenas as cópias locais. Atualize o catálogo após a transferência.
-
-**Segurança da rede.** O painel usa HTTP e aceita operações de escrita. Mantenha a porta 8083 restrita a dispositivos confiáveis. Nunca a exponha à internet. Proteja os arquivos de backup como dados pessoais.
+No console e no HD a exclusão é definitiva. No Drive os arquivos vão para a lixeira. O save em uso permanece no jogo.
 
 ## E se o Zelda estiver em outra pasta?
 
@@ -53,9 +42,7 @@ Por exemplo, para o port de Tears of the Kingdom identificado como `PPSA99199`, 
 | Outra pasta ou outro ID | Cadastre a pasta real e o ID exibido no seu console. |
 | Dois destinos possíveis na restauração | Interrompe a operação para evitar escolher a cópia errada. |
 
-Para cadastrar, abra **Adicionar outro port ou recomp**, informe nome, ID do aplicativo e caminho absoluto **apenas da pasta dos saves**. Use o ID real do seu port. Os caminhos aceitos ficam em `/data`, `/mnt/ext0`, `/mnt/ext1` ou `/mnt/usb0` a `/mnt/usb7`. Se trocar de instalação, registre novamente os caminhos personalizados. O cadastro de um layout novo não converte automaticamente um arquivo antigo.
-
-Os padrões também incluem Super Mario Bros. Wonder, Donkey Kong Bananza, Ocarina of Time e Port World. Confira os [caminhos reconhecidos](service/src/savecloud_sources.c). Para propor outro port, informe o ID e a estrutura de pastas, sem anexar saves.
+Confira a pasta de saves antes de confiar no backup de um port. A descoberta automática não cobre todos os caminhos personalizados.
 
 ## Google Drive opcional
 
@@ -68,16 +55,10 @@ O serviço funciona localmente sem Google. Para usar a nuvem, cada pessoa config
 
 A permissão [drive.file](https://developers.google.com/identity/protocols/oauth2/limited-input-device) limita o acesso aos arquivos que o aplicativo cria ou recebe autorização para acessar. Preserve o mesmo projeto OAuth e a mesma conta para a recuperação. O console armazena a autorização em `/data/savecloud/google.json`. Nunca compartilhe esse arquivo, o diretório de configuração, tokens ou códigos de pareamento.
 
-## Como restaurar
-
-- Feche o jogo, faça uma cópia do estado atual e confira o perfil de destino. Após reinstalar o sistema, prepare o ambiente homebrew, instale o SaveCloud, reconecte o disco ou autorize o Drive e cadastre novamente os caminhos personalizados.
-- Em **Restaurar saves**, selecione a origem, o jogo e a versão. Se a reinstalação criou um save vazio, escolha a versão anterior à reinstalação. Se o destino exigir um slot, crie-o no jogo e feche o jogo antes de tentar novamente.
-- Confira o progresso dentro do jogo antes de descartar qualquer cópia. A restauração em outro perfil ou edição depende do jogo e dos metadados disponíveis. Nem todo formato é compatível.
-
-A verificação de edições pode consultar o ID de título em ProsperoPatches ou OrbisPatches. Um nome parecido não comprova que dois formatos de save são intercambiáveis.
-
 ## Créditos e contribuição
 
 O projeto aproveita o trabalho de [earthonion no Garlic SaveMgr](https://github.com/earthonion/garlic-savemgr) e no [Garlic Save Companion](https://github.com/earthonion/garlic-save-companion). Obrigado à comunidade que mantém essas ferramentas e o SDK homebrew.
 
 Veja [compilação, dependências e licenças](BUILD.md). Ao abrir uma issue, informe versão, tipo de jogo, armazenamento e passos para reproduzir. Remova nomes de usuário, IDs de perfil, endereços IP e dados de autenticação.
+
+Projeto independente, sem vínculo com a Sony ou o Google. Cada usuário configura sua própria conta e seus dispositivos.

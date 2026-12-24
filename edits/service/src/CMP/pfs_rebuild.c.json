@@ -1,9 +1,1 @@
-[
- [
-  194,
-  195,
-  [
-   "    if (mount_by_path_at_checked(image, \"/data/savecloud/mount_sd\", 1, 1) < 0) {\n"
-  ]
- ]
-]
+[[194, 195, ["    if (mount_by_path_at_checked(image, \"/data/savecloud/mount_sd\", 1, 1) < 0) {\n"]]]

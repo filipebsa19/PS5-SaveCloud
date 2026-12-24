@@ -407,7 +407,8 @@ int sc_drive_probe(char *result,size_t cap) {
 }
 
 int sc_drive_list_page(char *result,size_t cap,const char *page_token) {
-    pthread_mutex_lock(&mutex);load();int okay=0;
+    if (pthread_mutex_trylock(&mutex)) {snprintf(result,cap,"{\"error\":\"Drive busy\"}");return -1;}
+    load();int okay=0;
     if (refresh()) goto done;
     /* Search app-owned recovery metadata, including archives in an older or moved folder. */
     char url[8192];char *encoded=curl_easy_escape(NULL,page_token ? page_token : "",0);
@@ -449,4 +450,43 @@ done:
     if (file) fclose(file);
     if (!okay) unlink(destination);
     pthread_mutex_unlock(&mutex);return okay ? 0 : -1;
+}
+
+int sc_drive_trash(const char *id,const char *title,const char *name){
+    if(!id||!*id||strlen(id)>255||strspn(id,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")!=strlen(id)||pthread_mutex_trylock(&mutex))return -1;
+    int rc=-1;load();
+    if(!refresh()){
+        char url[512],format[64],tid[16],filename[300];response meta={0};
+        snprintf(url,sizeof url,"https://www.googleapis.com/drive/v3/files/%s?fields=id,name,appProperties",id);
+        int status=request(url,"GET",NULL,NULL,auth.access,NULL,0,&meta);
+        int valid=status==200&&meta.body&&!js(meta.body,"format",format,sizeof format)&&!strcmp(format,"ps5-savecloud-v2")&&
+            !js(meta.body,"title_id",tid,sizeof tid)&&!strcmp(tid,title)&&!js(meta.body,"name",filename,sizeof filename)&&!strcmp(filename,name);
+        free(meta.body);
+        if(valid){
+            response reply={0};
+            snprintf(url,sizeof url,"https://www.googleapis.com/drive/v3/files/%s?fields=trashed",id);
+            status=request(url,"PATCH","{\"trashed\":true}","application/json",auth.access,NULL,0,&reply);
+            if(status==200&&reply.body&&strstr(reply.body,"\"trashed\"")&&strstr(reply.body,"true"))rc=0;
+            free(reply.body);
+        }
+    }
+    pthread_mutex_unlock(&mutex);return rc;
+}
+
+/* A local fingerprint alone never proves that the Drive copy still exists. */
+int sc_drive_has_archive(const char *id,const char *name,unsigned long long size){
+    if(!*id||strspn(id,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")!=strlen(id))return 0;
+    pthread_mutex_lock(&mutex);load();int ok=0;
+    if(!refresh()){
+        char url[512],filename[300],bytes[40];response r={0};
+        snprintf(url,sizeof url,"https://www.googleapis.com/drive/v3/files/%s?fields=name,size,trashed",id);
+        int status=request(url,"GET",NULL,NULL,auth.access,NULL,0,&r);
+        if(status==200&&r.body&&!js(r.body,"name",filename,sizeof filename)&&!strcmp(name,filename)&&
+           !js(r.body,"size",bytes,sizeof bytes)&&strtoull(bytes,NULL,10)==size){
+            const char *p=strstr(r.body,"\"trashed\"");
+            if(p&&(p=strchr(p,':'))){++p;while(*p==' '||*p=='\n'||*p=='\t')++p;ok=!strncmp(p,"false",5);}
+        }
+        free(r.body);
+    }
+    pthread_mutex_unlock(&mutex);return ok;
 }

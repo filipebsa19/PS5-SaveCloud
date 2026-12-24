@@ -50,7 +50,7 @@ int sc_online_extract_title(const char *html,char *name,size_t cap) {
 }
 static pthread_once_t initialized=PTHREAD_ONCE_INIT;
 static void initialize_curl(void) {curl_global_init(CURL_GLOBAL_DEFAULT);}
-int sc_online_lookup(const char *title,sc_online_result *result) {
+static int sc_lookup_serial(const char *title,sc_online_result *result) {
     typedef struct {char title[16];time_t when;sc_online_result result;} entry;
     static entry cache[64];static unsigned next;
     memset(result,0,sizeof *result);
@@ -63,7 +63,7 @@ int sc_online_lookup(const char *title,sc_online_result *result) {
     if (curl) {
         struct curl_blob ca={(void*)savecloud_ca_pem,savecloud_ca_pem_len,CURL_BLOB_COPY};
         curl_easy_setopt(curl,CURLOPT_URL,result->url);
-        curl_easy_setopt(curl,CURLOPT_USERAGENT,"PS5-SaveCloud/0.5.0 (read-only game catalogue lookup)");
+        curl_easy_setopt(curl,CURLOPT_USERAGENT,"PS5-SaveCloud/0.6.0 (read-only game catalogue lookup)");
         curl_easy_setopt(curl,CURLOPT_SSL_VERIFYPEER,1L);curl_easy_setopt(curl,CURLOPT_SSL_VERIFYHOST,2L);
         curl_easy_setopt(curl,CURLOPT_CAINFO_BLOB,&ca);curl_easy_setopt(curl,CURLOPT_CONNECTTIMEOUT,2L);
         curl_easy_setopt(curl,CURLOPT_TIMEOUT,4L);curl_easy_setopt(curl,CURLOPT_NOSIGNAL,1L);
@@ -74,4 +74,12 @@ int sc_online_lookup(const char *title,sc_online_result *result) {
     }
     free(page.data);entry *item=&cache[next++%64];snprintf(item->title,sizeof item->title,"%s",title);item->when=now;item->result=*result;
     return result->found ? 0 : -1;
+}
+
+int sc_online_lookup(const char *title,sc_online_result *result) {
+    static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&lock);
+    int status=sc_lookup_serial(title,result);
+    pthread_mutex_unlock(&lock);
+    return status;
 }

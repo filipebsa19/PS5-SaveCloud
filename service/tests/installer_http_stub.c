@@ -6,6 +6,7 @@
 #include "savecloud_bootstrap.h"
 static int started,automatic;
 int sc_installer_test_request(int port,const char *method,const char *path,const char *body,char *out,size_t cap) {
+    if(port==7070 && !strcmp(path,"/api/update")){snprintf(out,cap,"{\"auto_update\":true}");return 200;}
     if (port==7070 && getenv("SC_TEST_NO_MANAGER")) return -1;
     if (port==7070 && getenv("SC_TEST_BAD_CONFIG")) {
         snprintf(out,cap,"{}");return 200;

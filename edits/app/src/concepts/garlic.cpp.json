@@ -1,18 +1,1 @@
-[
- [
-  1171,
-  1171,
-  [
-   "            case garlic::JobType::savecloud_request:\n",
-   "                break;\n"
-  ]
- ],
- [
-  1387,
-  1387,
-  [
-   "        case garlic::JobType::savecloud_request:\n",
-   "            break;\n"
-  ]
- ]
-]
+[[1171, 1171, ["            case garlic::JobType::savecloud_request:\n", "                break;\n"]], [1387, 1387, ["        case garlic::JobType::savecloud_request:\n", "            break;\n"]]]
